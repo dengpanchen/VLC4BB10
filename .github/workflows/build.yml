@@ -1,12 +1,18 @@
-name: VLC4BB10 Toolchain Probe
+name: VLC4BB10 Build
 
 on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - .github/workflows/build.yml
   workflow_dispatch:
     inputs:
       stage:
-        description: 'Which stage to run'
+        description: Which stage to run
         required: true
-        default: 'probe'
+        default: probe
         type: choice
         options:
           - probe
@@ -19,158 +25,32 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Free runner disk space
+      - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
 
-      # ---------- Stage 0: toolchain probe ----------
-      - name: Write probe script
-        if: github.event.inputs.stage == 'probe'
+      - name: Write probe.sh
+        if: github.event_name == 'push' || github.event.inputs.stage == 'probe'
+        run: echo IyEvdXNyL2Jpbi9lbnYgYmFzaAplY2hvICI9PT0gVkxDNEJCMTAgU3RhZ2UgMCBwcm9iZSA9PT0iCmVjaG8gIi0tLSBPUyAtLS0iCmNhdCAvZXRjL29zLXJlbGVhc2UgMj4vZGV2L251bGwgfCBoZWFkIC01IHx8IGNhdCAvZXRjL2lzc3VlIDI+L2Rldi9udWxsIHx8IGVjaG8gdW5rbm93bgplY2hvICItLS0gUU5YIGVudiAtLS0iCmVjaG8gIlFOWF9UQVJHRVQ9JHtRTlhfVEFSR0VUOi08dW5zZXQ+fSIKZWNobyAiUU5YX0hPU1Q9JHtRTlhfSE9TVDotPHVuc2V0Pn0iCmVjaG8gIkNQVVZBUkRJUj0ke0NQVVZBUkRJUjotPHVuc2V0Pn0iCmVjaG8gIi0tLSBjb21waWxlciAtLS0iCmNvbW1hbmQgLXYgcWNjICYmIHFjYyAtViAyPiYxIHwgaGVhZCAtMyB8fCBlY2hvICJxY2M6IE1JU1NJTkciCmNvbW1hbmQgLXYgcSsrIHx8IGVjaG8gInErKzogTUlTU0lORyIKZWNobyAiLS0tIGNyb3NzIGJpbnV0aWxzIC0tLSIKZm9yIHQgaW4gYXJtLXVua25vd24tbnRvLXFueDguMC4wZWFiaS1hciBhcm0tdW5rbm93bi1udG8tcW54OC4wLjBlYWJpLXJhbmxpYiBhcm0tdW5rbm93bi1udG8tcW54OC4wLjBlYWJpLXN0cmlwIGFybS11bmtub3duLW50by1xbng4LjAuMGVhYmktbGQgbnRvYXJtdjctYXI7IGRvCiAgY29tbWFuZCAtdiAiJHQiID4vZGV2L251bGwgMj4mMSAmJiBwcmludGYgIiAgJS0zOHMgT0sgJXNcbiIgIiR0IiAiJChjb21tYW5kIC12ICR0KSIgfHwgcHJpbnRmICIgICUtMzhzIE1JU1NcbiIgIiR0Igpkb25lCmlmIFsgLW4gIiR7UU5YX0hPU1Q6LX0iIF0gJiYgWyAtZCAiJFFOWF9IT1NUL3Vzci9iaW4iIF07IHRoZW4KICBlY2hvICIgIFtRTlhfSE9TVCBiaW5dIgogIGxzICIkUU5YX0hPU1QvdXNyL2JpbiIgMj4vZGV2L251bGwgfCBncmVwIC1FICdhciR8cmFubGliJHxzdHJpcCR8Z2NjJHxxY2MkJyB8IGhlYWQgLTIwIHwgc2VkICdzL14vICAgIC8nCmZpCmVjaG8gIi0tLSBhdXRvdG9vbHMgLS0tIgphdXRvY29uZiAtLXZlcnNpb24gMj4vZGV2L251bGwgfCBoZWFkIC0xIHwgc2VkICdzL14vICBhdXRvY29uZjogLycgfHwgZWNobyAiICBhdXRvY29uZjogTUlTU0lORyIKYXV0b21ha2UgLS12ZXJzaW9uIDI+L2Rldi9udWxsIHwgaGVhZCAtMSB8IHNlZCAncy9eLyAgYXV0b21ha2U6IC8nIHx8IGVjaG8gIiAgYXV0b21ha2U6IE1JU1NJTkciCmxpYnRvb2wgLS12ZXJzaW9uIDI+L2Rldi9udWxsIHwgaGVhZCAtMSB8IHNlZCAncy9eLyAgbGlidG9vbDogLycgfHwgZWNobyAiICBsaWJ0b29sOiBNSVNTSU5HIgplY2hvICItLS0gYnVpbGQgZGVwcyAtLS0iCmZvciB0IGluIGF1dG9jb25mIGF1dG9tYWtlIGxpYnRvb2wgbGlidG9vbGl6ZSBwa2ctY29uZmlnIG1ha2UgZ2NjIGcrKyBnaXQgd2dldCBjdXJsIHRhciB4eiB5YXNtIG5hc20gYmlzb24gZmxleCBnYXdrIHB5dGhvbjMgcGF0Y2g7IGRvCiAgY29tbWFuZCAtdiAiJHQiID4vZGV2L251bGwgMj4mMSAmJiBwcmludGYgIiAgJS0xMnMgT0tcbiIgIiR0IiB8fCBwcmludGYgIiAgJS0xMnMgTUlTU1xuIiAiJHQiCmRvbmUKZWNobyAiLS0tIGFwdCAtLS0iCmNvbW1hbmQgLXYgYXB0LWdldCA+L2Rldi9udWxsIDI+JjEgJiYgZWNobyAiICBhcHQtZ2V0OiBPSyIgfHwgZWNobyAiICBhcHQtZ2V0OiBNSVNTSU5HIgplY2hvICItLS0gY29tcGlsZSB0ZXN0IC0tLSIKbWtkaXIgLXAgL3RtcC9wcm9iZSAmJiBjZCAvdG1wL3Byb2JlCnByaW50ZiAnJXNcbicgJyNpbmNsdWRlIDxzdGRpby5oPicgJyNpbmNsdWRlIDxzeXMvc29ja2V0Lmg+JyAnI2luY2x1ZGUgPHJlZ2V4Lmg+JyAnaW50IG1haW4odm9pZCl7cHJpbnRmKCJoZWxsb1xuIik7cmV0dXJuIDA7fScgPiBoZWxsby5jCnFjYyAtVmdjY19udG9hcm12N2xlIC1vIGhlbGxvX3BsYWluIGhlbGxvLmMgMj5lcnIxLmxvZyAmJiBlY2hvICIgIHBsYWluIHFjYzogUEFTUyIgfHwgeyBlY2hvICIgIHBsYWluIHFjYzogRkFJTCI7IGNhdCBlcnIxLmxvZzsgfQpxY2MgLVZnY2NfbnRvYXJtdjdsZSAtbyBoZWxsb19zb2NrIGhlbGxvLmMgLWxzb2NrZXQgLWxyZWdleCAyPmVycjIubG9nICYmIGVjaG8gIiAgLWxzb2NrZXQgLWxyZWdleDogUEFTUyIgfHwgeyBlY2hvICIgIC1sc29ja2V0IC1scmVnZXg6IEZBSUwiOyBjYXQgZXJyMi5sb2c7IH0KZWNobyAiPT09IGVuZCBwcm9iZSA9PT0iCg== | base64 -d > probe.sh
+
+      - name: Run probe
+        if: github.event_name == 'push' || github.event.inputs.stage == 'probe'
         run: |
-          cat > probe.sh <<'PROBE_EOF'
-#!/usr/bin/env bash
-echo "============================================================"
-echo " VLC4BB10 Stage 0 - toolchain probe"
-echo "============================================================"
-echo "--- OS ---"
-cat /etc/os-release 2>/dev/null | head -5 || cat /etc/issue 2>/dev/null || echo "unknown"
-echo "--- QNX env ---"
-echo "QNX_TARGET=${QNX_TARGET:-<unset>}"
-echo "QNX_HOST=${QNX_HOST:-<unset>}"
-echo "CPUVARDIR=${CPUVARDIR:-<unset>}"
-echo "PATH=$PATH"
-echo "--- compiler ---"
-command -v qcc && qcc -V 2>&1 | head -3 || echo "qcc: MISSING"
-command -v q++ || echo "q++: MISSING"
-echo "--- cross binutils ---"
-for tool in arm-unknown-nto-qnx8.0.0eabi-ar arm-unknown-nto-qnx8.0.0eabi-ranlib \
-            arm-unknown-nto-qnx8.0.0eabi-strip arm-unknown-nto-qnx8.0.0eabi-ld \
-            ntoarmv7-ar; do
-    if command -v "$tool" >/dev/null 2>&1; then
-        printf "  %-38s OK   %s\n" "$tool" "$(command -v "$tool")"
-    else
-        printf "  %-38s MISS\n" "$tool"
-    fi
-done
-echo "  [QNX_HOST bin if set]"
-if [ -n "${QNX_HOST:-}" ] && [ -d "$QNX_HOST/usr/bin" ]; then
-    ls "$QNX_HOST/usr/bin" 2>/dev/null | grep -E 'ar$|ranlib$|strip$|gcc$|qcc$' | head -20 | sed 's/^/    /'
-fi
-echo "--- autotools versions ---"
-autoconf --version 2>/dev/null | head -1 | sed 's/^/  autoconf: /' || echo "  autoconf: MISSING"
-automake --version 2>/dev/null | head -1 | sed 's/^/  automake: /' || echo "  automake: MISSING"
-libtool --version 2>/dev/null | head -1 | sed 's/^/  libtool: /' || echo "  libtool: MISSING"
-echo "--- build deps ---"
-for tool in autoconf automake libtool libtoolize pkg-config make gcc g++ \
-            git wget curl tar xz bzip2 yasm nasm bison flex gawk python3 patch; do
-    if command -v "$tool" >/dev/null 2>&1; then
-        printf "  %-12s OK\n" "$tool"
-    else
-        printf "  %-12s MISS\n" "$tool"
-    fi
-done
-echo "--- apt ---"
-command -v apt-get >/dev/null 2>&1 && echo "  apt-get: OK" || echo "  apt-get: MISSING"
-echo "--- compile test ---"
-mkdir -p /tmp/probe && cd /tmp/probe
-printf '%s\n' '#include <stdio.h>' '#include <sys/socket.h>' '#include <regex.h>' \
-  'int main(void){printf("VLC4BB10 probe OK\n");return 0;}' > hello.c
-if qcc -Vgcc_ntoarmv7le -o hello_plain hello.c 2>err1.log; then echo "  plain qcc: PASS"; else echo "  plain qcc: FAIL"; cat err1.log; fi
-if qcc -Vgcc_ntoarmv7le -o hello_sock hello.c -lsocket -lregex 2>err2.log; then echo "  -lsocket -lregex: PASS"; else echo "  -lsocket -lregex: FAIL"; cat err2.log; fi
-echo "============================================================"
-echo " End of probe"
-echo "============================================================"
-PROBE_EOF
           chmod +x probe.sh
+          docker run --rm --platform=linux/amd64 -e HOME=/tmp --tmpfs /tmp:rw,exec,size=1024m,mode=1777 -v "$PWD:/project:ro" --entrypoint /bin/bash docker.io/accupara/bbndk:latest /project/probe.sh
 
-      - name: Run probe in BBNDK container
-        if: github.event.inputs.stage == 'probe'
-        run: |
-          docker run --rm --platform=linux/amd64 \
-              -e HOME=/tmp \
-              --tmpfs /tmp:rw,exec,size=1024m,mode=1777 \
-              -v "$PWD:/project:ro" \
-              --entrypoint /bin/bash docker.io/accupara/bbndk:latest \
-              /project/probe.sh
-
-      # ---------- Stage 1: contrib deps ----------
-      - name: Prepare output dir
+      - name: Write build-contrib.sh
         if: github.event.inputs.stage == 'contrib'
-        run: mkdir -p output
+        run: echo IyEvdXNyL2Jpbi9lbnYgYmFzaApzZXQgLWVvIHBpcGVmYWlsClZMQ19WRVJTSU9OPSIke1ZMQ19WRVJTSU9OOi0yLjIuOH0iCldPUks9L3RtcC92bGM0YmIxMApQUkVGSVg9L291dHB1dC9jb250cmliClNSQz0iJFdPUksvdmxjLSRWTENfVkVSU0lPTiIKZWNobyAiPT09IFZMQzRCQjEwIFN0YWdlIDEgY29udHJpYiA6IFZMQyAkVkxDX1ZFUlNJT04gPT09Igpta2RpciAtcCAiJFdPUksiICIkUFJFRklYIgpjZCAiJFdPUksiCmlmIFsgISAtZCAiJFNSQyIgXTsgdGhlbgogIGVjaG8gIi0tPiBkb3dubG9hZGluZyBWTEMgc291cmNlIgogIHdnZXQgLXEgImh0dHBzOi8vZG93bmxvYWQudmlkZW9sYW4ub3JnL3B1Yi92aWRlb2xhbi92bGMvJFZMQ19WRVJTSU9OL3ZsYy0kVkxDX1ZFUlNJT04udGFyLnh6IgogIHRhciAteGYgInZsYy0kVkxDX1ZFUlNJT04udGFyLnh6IgpmaQpleHBvcnQgUU5YX0NPTkZJR1VSQVRJT049L3RtcC9xbngKbWtkaXIgLXAgIiRRTlhfQ09ORklHVVJBVElPTiIKZXhwb3J0IE1BS0VGTEFHUz0iLUkke1FOWF9UQVJHRVQ6LS91c3IvaW5jbHVkZX0iCmV4cG9ydCBDUFVWQVJESVI9YXJtbGUtdjcKZXhwb3J0IFBBVEg9IiR7UU5YX0hPU1Q6LX0vdXNyL2JpbjokUEFUSCIKSE9TVF9UUklQTEVUPSIke0hPU1RfVFJJUExFVDotYXJtLXVua25vd24tbnRvLXFueDguMC4wZWFiaX0iCmVjaG8gIi0tPiBIT1NUX1RSSVBMRVQ9JEhPU1RfVFJJUExFVCBRTlhfVEFSR0VUPSR7UU5YX1RBUkdFVDotdW5zZXR9IgpNSVNTSU5HPSIiCmZvciB0IGluIGF1dG9jb25mIGF1dG9tYWtlIGxpYnRvb2wgcGtnLWNvbmZpZyB5YXNtIGJpc29uIGZsZXg7IGRvCiAgY29tbWFuZCAtdiAiJHQiID4vZGV2L251bGwgMj4mMSB8fCBNSVNTSU5HPSIkTUlTU0lORyAkdCIKZG9uZQppZiBbIC1uICIkTUlTU0lORyIgXTsgdGhlbgogIGVjaG8gIi0tPiBhcHQgaW5zdGFsbDokTUlTU0lORyIKICBleHBvcnQgREVCSUFOX0ZST05URU5EPW5vbmludGVyYWN0aXZlCiAgYXB0LWdldCB1cGRhdGUgLXFxCiAgYXB0LWdldCBpbnN0YWxsIC15IC1xcSBhdXRvY29uZiBhdXRvbWFrZSBsaWJ0b29sIHBrZy1jb25maWcgeWFzbSBuYXNtIGJpc29uIGZsZXggZ2F3ayBweXRob24zIHBhdGNoIHdnZXQgY3VybCAyPiYxIHwgdGFpbCAtNQpmaQpjZCAiJFNSQy9jb250cmliIgplY2hvICItLT4gYm9vdHN0cmFwIGNvbnRyaWIiCi4vYm9vdHN0cmFwCmVjaG8gIi0tPiBjb25maWd1cmUgY29udHJpYiIKZXhwb3J0IENPTlRSSUJfUFJFRklYPSIkUFJFRklYIgouL2NvbmZpZ3VyZSAtLWhvc3Q9IiRIT1NUX1RSSVBMRVQiIC0tcHJlZml4PSIkUFJFRklYIiAtLWRpc2FibGUtc2hhcmVkIC0tZW5hYmxlLXN0YXRpYwplY2hvICItLT4gYnVpbGQgbWluaW1hbCBkZXBzIgpmb3IgcGtnIGluIHpsaWIgb2dnIGZmbXBlZzsgZG8KICBlY2hvICIgIFtjb250cmliXSAkcGtnIgogIG1ha2UgLWo0IC4kcGtnIDI+JjEgfCB0YWlsIC0xNSB8fCBlY2hvICIgIFdBUk46ICRwa2cgZmFpbGVkIgpkb25lCmVjaG8gIi0tPiBhcnRpZmFjdHMiCmZpbmQgIiRQUkVGSVgiIC1tYXhkZXB0aCAzIFwoIC1uYW1lICcqLmEnIC1vIC1uYW1lICcqLmgnIFwpIDI+L2Rldi9udWxsIHwgaGVhZCAtMzAgfCBzZWQgJ3MvXi8gIC8nCg== | base64 -d > build-contrib.sh
 
-      - name: Build contrib in BBNDK container
+      - name: Build contrib
         if: github.event.inputs.stage == 'contrib'
         run: |
-          cat > build-contrib.sh <<'CONTRIB_EOF'
-#!/usr/bin/env bash
-set -eo pipefail
-VLC_VERSION="${VLC_VERSION:-2.2.8}"
-WORK=/tmp/vlc4bb10
-PREFIX=/output/contrib
-SRC="$WORK/vlc-$VLC_VERSION"
-echo "============================================================"
-echo " VLC4BB10 Stage 1 - contrib cross-compile"
-echo " VLC version: $VLC_VERSION"
-echo "============================================================"
-mkdir -p "$WORK" "$PREFIX"
-cd "$WORK"
-if [ ! -d "$SRC" ]; then
-    echo "--> Downloading VLC $VLC_VERSION source..."
-    wget -q "https://download.videolan.org/pub/videolan/vlc/$VLC_VERSION/vlc-$VLC_VERSION.tar.xz"
-    tar -xf "vlc-$VLC_VERSION.tar.xz"
-fi
-export QNX_CONFIGURATION=/tmp/qnx
-mkdir -p "$QNX_CONFIGURATION"
-export MAKEFLAGS="-I${QNX_TARGET:-/usr/include}"
-export CPUVARDIR=armle-v7
-export PATH="${QNX_HOST:-}/usr/bin:$PATH"
-HOST_TRIPLET="${HOST_TRIPLET:-arm-unknown-nto-qnx8.0.0eabi}"
-echo "--> HOST_TRIPLET=$HOST_TRIPLET"
-echo "--> QNX_TARGET=${QNX_TARGET:-<unset>}"
-echo "--> QNX_HOST=${QNX_HOST:-<unset>}"
-MISSING=""
-for t in autoconf automake libtool pkg-config yasm bison flex; do
-    command -v "$t" >/dev/null 2>&1 || MISSING="$MISSING $t"
-done
-if [ -n "$MISSING" ]; then
-    echo "--> Installing:$MISSING"
-    if command -v apt-get >/dev/null 2>&1; then
-        export DEBIAN_FRONTEND=noninteractive
-        apt-get update -qq
-        apt-get install -y -qq autoconf automake libtool pkg-config yasm nasm bison flex gawk python3 patch wget curl 2>&1 | tail -5
-    else
-        echo "ERROR: apt-get unavailable" >&2
-        exit 1
-    fi
-fi
-cd "$SRC/contrib"
-echo "--> Bootstrap contrib..."
-./bootstrap
-echo "--> Configure contrib..."
-export CONTRIB_PREFIX="$PREFIX"
-./configure --host="$HOST_TRIPLET" --prefix="$PREFIX" --disable-shared --enable-static
-echo "--> Build minimal deps..."
-for pkg in zlib ogg ffmpeg; do
-    echo "    [contrib] $pkg"
-    make -j4 .$pkg 2>&1 | tail -15 || echo "WARN: $pkg failed"
-done
-echo "--> Artifacts:"
-find "$PREFIX" -maxdepth 3 \( -name '*.a' -o -name '*.h' \) 2>/dev/null | head -30 | sed 's/^/    /'
-CONTRIB_EOF
           chmod +x build-contrib.sh
-          docker run --rm --platform=linux/amd64 \
-              -e HOME=/tmp \
-              -e VLC_VERSION=2.2.8 \
-              --tmpfs /tmp:rw,exec,size=4096m,mode=1777 \
-              -v "$PWD:/project:ro" \
-              -v "$PWD/output:/output:rw" \
-              --entrypoint /bin/bash docker.io/accupara/bbndk:latest \
-              /project/build-contrib.sh
+          mkdir -p output
+          docker run --rm --platform=linux/amd64 -e HOME=/tmp -e VLC_VERSION=2.2.8 --tmpfs /tmp:rw,exec,size=4096m,mode=1777 -v "$PWD:/project:ro" -v "$PWD/output:/output:rw" --entrypoint /bin/bash docker.io/accupara/bbndk:latest /project/build-contrib.sh
 
-      - name: Upload contrib artifact
+      - name: Upload artifact
         if: github.event.inputs.stage == 'contrib'
         uses: actions/upload-artifact@v4
         with:
