@@ -12,12 +12,12 @@ on:
       stage:
         description: Which stage to run
         required: true
-        default: repair
+        default: contrib
         type: choice
         options:
+          - contrib
           - repair
           - probe
-          - contrib
 
 jobs:
   build:
@@ -38,7 +38,7 @@ jobs:
           chmod +x probe.sh probe2.sh build-contrib.sh
 
       - name: Run repair+deep probe
-        if: github.event_name == 'push' || github.event.inputs.stage == 'repair'
+        if: github.event.inputs.stage == 'repair'
         run: |
           docker run --rm --platform=linux/amd64 --user root -e HOME=/tmp --tmpfs /tmp:rw,exec,size=2048m,mode=1777 -v "$PWD:/project:ro" --entrypoint /bin/bash docker.io/accupara/bbndk:latest /project/probe2.sh
 
@@ -48,13 +48,13 @@ jobs:
           docker run --rm --platform=linux/amd64 -e HOME=/tmp --tmpfs /tmp:rw,exec,size=1024m,mode=1777 -v "$PWD:/project:ro" --entrypoint /bin/bash docker.io/accupara/bbndk:latest /project/probe.sh
 
       - name: Build contrib
-        if: github.event.inputs.stage == 'contrib'
+        if: github.event_name == 'push' || github.event.inputs.stage == 'contrib'
         run: |
           mkdir -p output
           docker run --rm --platform=linux/amd64 --user root -e HOME=/tmp -e VLC_VERSION=2.2.8 --tmpfs /tmp:rw,exec,size=4096m,mode=1777 -v "$PWD:/project:ro" -v "$PWD/output:/output:rw" --entrypoint /bin/bash docker.io/accupara/bbndk:latest /project/build-contrib.sh
 
       - name: Upload artifact
-        if: github.event.inputs.stage == 'contrib'
+        if: github.event_name == 'push' || github.event.inputs.stage == 'contrib'
         uses: actions/upload-artifact@v4
         with:
           name: vlc4bb10-contrib
