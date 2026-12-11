@@ -1,0 +1,179 @@
+name: VLC4BB10 Toolchain Probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'Which stage to run'
+        required: true
+        default: 'probe'
+        type: choice
+        options:
+          - probe
+          - contrib
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+
+      # ---------- Stage 0: toolchain probe ----------
+      - name: Write probe script
+        if: github.event.inputs.stage == 'probe'
+        run: |
+          cat > probe.sh <<'PROBE_EOF'
+#!/usr/bin/env bash
+echo "============================================================"
+echo " VLC4BB10 Stage 0 - toolchain probe"
+echo "============================================================"
+echo "--- OS ---"
+cat /etc/os-release 2>/dev/null | head -5 || cat /etc/issue 2>/dev/null || echo "unknown"
+echo "--- QNX env ---"
+echo "QNX_TARGET=${QNX_TARGET:-<unset>}"
+echo "QNX_HOST=${QNX_HOST:-<unset>}"
+echo "CPUVARDIR=${CPUVARDIR:-<unset>}"
+echo "PATH=$PATH"
+echo "--- compiler ---"
+command -v qcc && qcc -V 2>&1 | head -3 || echo "qcc: MISSING"
+command -v q++ || echo "q++: MISSING"
+echo "--- cross binutils ---"
+for tool in arm-unknown-nto-qnx8.0.0eabi-ar arm-unknown-nto-qnx8.0.0eabi-ranlib \
+            arm-unknown-nto-qnx8.0.0eabi-strip arm-unknown-nto-qnx8.0.0eabi-ld \
+            ntoarmv7-ar; do
+    if command -v "$tool" >/dev/null 2>&1; then
+        printf "  %-38s OK   %s\n" "$tool" "$(command -v "$tool")"
+    else
+        printf "  %-38s MISS\n" "$tool"
+    fi
+done
+echo "  [QNX_HOST bin if set]"
+if [ -n "${QNX_HOST:-}" ] && [ -d "$QNX_HOST/usr/bin" ]; then
+    ls "$QNX_HOST/usr/bin" 2>/dev/null | grep -E 'ar$|ranlib$|strip$|gcc$|qcc$' | head -20 | sed 's/^/    /'
+fi
+echo "--- autotools versions ---"
+autoconf --version 2>/dev/null | head -1 | sed 's/^/  autoconf: /' || echo "  autoconf: MISSING"
+automake --version 2>/dev/null | head -1 | sed 's/^/  automake: /' || echo "  automake: MISSING"
+libtool --version 2>/dev/null | head -1 | sed 's/^/  libtool: /' || echo "  libtool: MISSING"
+echo "--- build deps ---"
+for tool in autoconf automake libtool libtoolize pkg-config make gcc g++ \
+            git wget curl tar xz bzip2 yasm nasm bison flex gawk python3 patch; do
+    if command -v "$tool" >/dev/null 2>&1; then
+        printf "  %-12s OK\n" "$tool"
+    else
+        printf "  %-12s MISS\n" "$tool"
+    fi
+done
+echo "--- apt ---"
+command -v apt-get >/dev/null 2>&1 && echo "  apt-get: OK" || echo "  apt-get: MISSING"
+echo "--- compile test ---"
+mkdir -p /tmp/probe && cd /tmp/probe
+printf '%s\n' '#include <stdio.h>' '#include <sys/socket.h>' '#include <regex.h>' \
+  'int main(void){printf("VLC4BB10 probe OK\n");return 0;}' > hello.c
+if qcc -Vgcc_ntoarmv7le -o hello_plain hello.c 2>err1.log; then echo "  plain qcc: PASS"; else echo "  plain qcc: FAIL"; cat err1.log; fi
+if qcc -Vgcc_ntoarmv7le -o hello_sock hello.c -lsocket -lregex 2>err2.log; then echo "  -lsocket -lregex: PASS"; else echo "  -lsocket -lregex: FAIL"; cat err2.log; fi
+echo "============================================================"
+echo " End of probe"
+echo "============================================================"
+PROBE_EOF
+          chmod +x probe.sh
+
+      - name: Run probe in BBNDK container
+        if: github.event.inputs.stage == 'probe'
+        run: |
+          docker run --rm --platform=linux/amd64 \
+              -e HOME=/tmp \
+              --tmpfs /tmp:rw,exec,size=1024m,mode=1777 \
+              -v "$PWD:/project:ro" \
+              --entrypoint /bin/bash docker.io/accupara/bbndk:latest \
+              /project/probe.sh
+
+      # ---------- Stage 1: contrib deps ----------
+      - name: Prepare output dir
+        if: github.event.inputs.stage == 'contrib'
+        run: mkdir -p output
+
+      - name: Build contrib in BBNDK container
+        if: github.event.inputs.stage == 'contrib'
+        run: |
+          cat > build-contrib.sh <<'CONTRIB_EOF'
+#!/usr/bin/env bash
+set -eo pipefail
+VLC_VERSION="${VLC_VERSION:-2.2.8}"
+WORK=/tmp/vlc4bb10
+PREFIX=/output/contrib
+SRC="$WORK/vlc-$VLC_VERSION"
+echo "============================================================"
+echo " VLC4BB10 Stage 1 - contrib cross-compile"
+echo " VLC version: $VLC_VERSION"
+echo "============================================================"
+mkdir -p "$WORK" "$PREFIX"
+cd "$WORK"
+if [ ! -d "$SRC" ]; then
+    echo "--> Downloading VLC $VLC_VERSION source..."
+    wget -q "https://download.videolan.org/pub/videolan/vlc/$VLC_VERSION/vlc-$VLC_VERSION.tar.xz"
+    tar -xf "vlc-$VLC_VERSION.tar.xz"
+fi
+export QNX_CONFIGURATION=/tmp/qnx
+mkdir -p "$QNX_CONFIGURATION"
+export MAKEFLAGS="-I${QNX_TARGET:-/usr/include}"
+export CPUVARDIR=armle-v7
+export PATH="${QNX_HOST:-}/usr/bin:$PATH"
+HOST_TRIPLET="${HOST_TRIPLET:-arm-unknown-nto-qnx8.0.0eabi}"
+echo "--> HOST_TRIPLET=$HOST_TRIPLET"
+echo "--> QNX_TARGET=${QNX_TARGET:-<unset>}"
+echo "--> QNX_HOST=${QNX_HOST:-<unset>}"
+MISSING=""
+for t in autoconf automake libtool pkg-config yasm bison flex; do
+    command -v "$t" >/dev/null 2>&1 || MISSING="$MISSING $t"
+done
+if [ -n "$MISSING" ]; then
+    echo "--> Installing:$MISSING"
+    if command -v apt-get >/dev/null 2>&1; then
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y -qq autoconf automake libtool pkg-config yasm nasm bison flex gawk python3 patch wget curl 2>&1 | tail -5
+    else
+        echo "ERROR: apt-get unavailable" >&2
+        exit 1
+    fi
+fi
+cd "$SRC/contrib"
+echo "--> Bootstrap contrib..."
+./bootstrap
+echo "--> Configure contrib..."
+export CONTRIB_PREFIX="$PREFIX"
+./configure --host="$HOST_TRIPLET" --prefix="$PREFIX" --disable-shared --enable-static
+echo "--> Build minimal deps..."
+for pkg in zlib ogg ffmpeg; do
+    echo "    [contrib] $pkg"
+    make -j4 .$pkg 2>&1 | tail -15 || echo "WARN: $pkg failed"
+done
+echo "--> Artifacts:"
+find "$PREFIX" -maxdepth 3 \( -name '*.a' -o -name '*.h' \) 2>/dev/null | head -30 | sed 's/^/    /'
+CONTRIB_EOF
+          chmod +x build-contrib.sh
+          docker run --rm --platform=linux/amd64 \
+              -e HOME=/tmp \
+              -e VLC_VERSION=2.2.8 \
+              --tmpfs /tmp:rw,exec,size=4096m,mode=1777 \
+              -v "$PWD:/project:ro" \
+              -v "$PWD/output:/output:rw" \
+              --entrypoint /bin/bash docker.io/accupara/bbndk:latest \
+              /project/build-contrib.sh
+
+      - name: Upload contrib artifact
+        if: github.event.inputs.stage == 'contrib'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vlc4bb10-contrib
+          path: output/
+          if-no-files-found: warn
